@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kelinci Berjalan - Koleksi Teman Lucu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Quicksand:wght@500;700&display=swap');
+        
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #f0fdf4;
+            font-family: 'Quicksand', sans-serif;
+            user-select: none;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            background: linear-gradient(to bottom, #87CEEB, #E0F2F1);
+        }
+        .ui-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .btn {
+            pointer-events: auto;
+            transition: transform 0.1s, background-color 0.2s;
+            cursor: pointer;
+        }
+        .btn:active {
+            transform: scale(0.95);
+        }
+        #shop-modal {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 90%;
+            max-width: 400px;
+            background: white;
+            border-radius: 24px;
+            padding: 24px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+            z-index: 100;
+            pointer-events: auto;
+        }
+        .character-card {
+            border: 3px solid #f3f4f6;
+            border-radius: 18px;
+            padding: 12px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .character-card.selected {
+            border-color: #4ade80;
+            background-color: #f0fdf4;
+            box-shadow: 0 4px 10px rgba(74, 222, 128, 0.2);
+        }
+        .character-card.locked {
+            opacity: 0.8;
+            background-color: #fafafa;
+        }
+        .overlay-bg {
+            display: none;
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.4);
+            backdrop-filter: blur(4px);
+            z-index: 90;
+            pointer-events: auto;
+        }
+        .shield-timer {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 20;
+        }
+    </style>
+</head>
+<body>
+
+<div class="ui-container">
+    <!-- HUD -->
+    <div class="p-4 flex justify-between items-start text-white">
+        <div class="bg-black/40 backdrop-blur-md p-3 rounded-2xl border border-white/20">
+            <div class="text-xs font-bold opacity-80">SKOR</div>
+            <div class="text-xl font-black font-['Fredoka_One']" id="score-val">0</div>
+            <div class="text-xs font-bold text-yellow-400 mt-1">KOIN: <span id="coin-val">0</span></div>
+        </div>
+        <div class="flex gap-2">
+            <button id="shop-btn" class="btn bg-orange-500 hover:bg-orange-600 p-3 rounded-2xl shadow-lg flex items-center gap-2 border-b-4 border-orange-700">
+                <span class="text-xl">🛒</span>
+                <span class="font-bold text-sm hidden sm:inline">TOKO</span>
+            </button>
+            <button id="exit-btn" class="btn bg-red-500 hover:bg-red-600 p-3 rounded-2xl shadow-lg flex items-center justify-center border-b-4 border-red-700 hidden">
+                <span class="text-xl font-bold">✕</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Pelindung Progress Bar -->
+    <div id="shield-ui" class="shield-timer hidden">
+        <div class="bg-black/30 backdrop-blur-sm px-4 py-2 rounded-full border border-white/30 flex items-center gap-3">
+            <span class="text-lg">🛡️</span>
+            <div class="w-32 h-3 bg-gray-700 rounded-full overflow-hidden border border-black/20">
+                <div id="shield-bar" class="h-full bg-blue-400 transition-all duration-100 ease-linear"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Menu / Game Over -->
+    <div id="menu-overlay" class="absolute inset-0 bg-black/60 flex flex-col items-center justify-center text-white pointer-events: auto;">
+        <h1 id="menu-title" class="text-5xl font-['Fredoka_One'] mb-2 drop-shadow-xl text-center px-4 uppercase tracking-wider">KELINCI BERJALAN</h1>
+        <p id="menu-subtitle" class="mb-8 text-center px-6 opacity-90 text-lg">kumpul koin dan ambil bintang sebagai pelindung!</p>
+        <div class="flex flex-col gap-4 w-64">
+            <button id="start-btn" class="btn bg-green-500 hover:bg-green-600 py-4 rounded-2xl text-2xl font-bold shadow-xl border-b-4 border-green-700">MAIN SEKARANG</button>
+        </div>
+    </div>
+</div>
+
+<div id="shop-backdrop" class="overlay-bg"></div>
+<div id="shop-modal">
+    <div class="flex justify-between items-center mb-6">
+        <div>
+            <h2 class="text-2xl font-black text-gray-800 font-['Fredoka_One']">TOKO HEWAN</h2>
+            <p class="text-xs text-gray-500 font-bold">Pilih teman bermainmu!</p>
+        </div>
+        <button id="close-shop" class="btn bg-gray-100 hover:bg-gray-200 w-10 h-10 rounded-full text-gray-600 font-bold text-xl flex items-center justify-center">&times;</button>
+    </div>
+    
+    <div class="grid grid-cols-2 gap-4 max-h-[350px] overflow-y-auto pr-2" id="character-list"></div>
+
+    <div class="mt-6 p-4 bg-yellow-50 rounded-2xl border-2 border-yellow-100 flex justify-between items-center">
+        <span class="text-sm font-bold text-yellow-700">Dompet Koin:</span>
+        <span class="text-xl font-black text-yellow-600" id="shop-coin-val">0</span>
+    </div>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Audio Context Setup
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function playSound(type) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        const now = audioCtx.currentTime;
+
+        if (type === 'start') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(200, now);
+            osc.frequency.exponentialRampToValueAtTime(800, now + 0.1);
+            gain.gain.setValueAtTime(0.3, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+            osc.start(); osc.stop(now + 0.2);
+        } else if (type === 'coin') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(600, now);
+            osc.frequency.exponentialRampToValueAtTime(1200, now + 0.05);
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+            osc.start(); osc.stop(now + 0.1);
+        } else if (type === 'shield') {
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(400, now);
+            osc.frequency.linearRampToValueAtTime(800, now + 0.2);
+            gain.gain.setValueAtTime(0.1, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+            osc.start(); osc.stop(now + 0.3);
+        } else if (type === 'hit') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(150, now);
+            osc.frequency.linearRampToValueAtTime(50, now + 0.4);
+            gain.gain.setValueAtTime(0.4, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+            osc.start(); osc.stop(now + 0.4);
+        }
+    }
+    
+    // UI Elements
+    const scoreDisplay = document.getElementById('score-val');
+    const coinDisplay = document.getElementById('coin-val');
+    const shopCoinDisplay = document.getElementById('shop-coin-val');
+    const menuOverlay = document.getElementById('menu-overlay');
+    const menuTitle = document.getElementById('menu-title');
+    const menuSubtitle = document.getElementById('menu-subtitle');
+    const startBtn = document.getElementById('start-btn');
+    const shopBtn = document.getElementById('shop-btn');
+    const exitBtn = document.getElementById('exit-btn');
+    const shopModal = document.getElementById('shop-modal');
+    const shopBackdrop = document.getElementById('shop-backdrop');
+    const closeShop = document.getElementById('close-shop');
+    const characterList = document.getElementById('character-list');
+    const shieldUI = document.getElementById('shield-ui');
+    const shieldBar = document.getElementById('shield-bar');
+
+    // Game Constants
+    const SHIELD_DURATION = 300; 
+    const FLASH_THRESHOLD = 120; 
+
+    // Game State
+    let GAME_STATE = 'MENU'; 
+    let score = 0;
+    let coins = parseInt(localStorage.getItem('rabbit_coins')) || 0;
+    let speedMultiplier = 1;
+    let lastCoinTime = 0;
+    let lastShieldTime = 0;
+    let animationId;
+
+    // Shield State
+    let shieldActive = false;
+    let shieldTimer = 0;
+
+    // Karakter
+    const characters = [
+        { id: 'rabbit', name: 'Kelinci', price: 0, color: '#FFFFFF', owned: true },
+        { id: 'cat', name: 'Kucing', price: 10, color: '#FFDAB9', owned: false },
+        { id: 'panda', name: 'Panda', price: 25, color: '#F0F0F0', owned: false },
+        { id: 'bear', name: 'Beruang', price: 50, color: '#8B4513', owned: false },
+        { id: 'frog', name: 'Katak', price: 75, color: '#90EE90', owned: false },
+        { id: 'pig', name: 'Babi', price: 100, color: '#FFB6C1', owned: false }
+    ];
+
+    const savedOwned = JSON.parse(localStorage.getItem('rabbit_owned_chars')) || ['rabbit'];
+    characters.forEach(c => { if(savedOwned.includes(c.id)) c.owned = true; });
+
+    let activeCharId = localStorage.getItem('rabbit_active_char') || 'rabbit';
+
+    let player = {
+        x: 0,
+        y: 0,
+        width: 64,
+        height: 64,
+        targetX: 0
+    };
+
+    let obstacles = [];
+    let gameCoins = [];
+    let gameShieldItems = [];
+
+    function init() {
+        resize();
+        window.addEventListener('resize', resize);
+
+        const handleInput = (clientX) => {
+            if (GAME_STATE === 'PLAYING') {
+                player.targetX = clientX - player.width / 2;
+            }
+        };
+
+        window.addEventListener('pointerdown', (e) => handleInput(e.clientX));
+        window.addEventListener('pointermove', (e) => {
+            if (e.buttons > 0) handleInput(e.clientX);
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (GAME_STATE !== 'PLAYING') return;
+            // Kecepatan gerakan keyboard juga ditingkatkan
+            const step = 80;
+            if (e.key === 'ArrowLeft') player.targetX -= step;
+            if (e.key === 'ArrowRight') player.targetX += step;
+        });
+
+        startBtn.onclick = startGame;
+        shopBtn.onclick = () => {
+            if (GAME_STATE === 'PLAYING') GAME_STATE = 'PAUSED';
+            shopModal.style.display = 'block';
+            shopBackdrop.style.display = 'block';
+            renderShop();
+        };
+
+        closeShop.onclick = () => {
+            shopModal.style.display = 'none';
+            shopBackdrop.style.display = 'none';
+            if (GAME_STATE === 'PAUSED') {
+                GAME_STATE = 'PLAYING';
+                animate();
+            }
+        };
+
+        exitBtn.onclick = backToMenu;
+        updateUI();
+    }
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        player.y = canvas.height - 120;
+        if (GAME_STATE === 'MENU' || GAME_STATE === 'GAMEOVER') {
+            player.x = canvas.width / 2 - player.width / 2;
+            player.targetX = player.x;
+            drawInitialFrame();
+        }
+    }
+
+    function drawInitialFrame() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawPlayer(player.x, player.y, activeCharId);
+    }
+
+    function startGame() {
+        playSound('start');
+        score = 0;
+        speedMultiplier = 1.2; // Mulai dengan kecepatan 20% lebih cepat
+        obstacles = [];
+        gameCoins = [];
+        gameShieldItems = [];
+        lastCoinTime = Date.now();
+        lastShieldTime = Date.now();
+        shieldActive = false;
+        shieldTimer = 0;
+        GAME_STATE = 'PLAYING';
+        
+        menuOverlay.style.display = 'none';
+        exitBtn.classList.remove('hidden');
+        shieldUI.classList.add('hidden');
+        
+        player.x = canvas.width / 2 - player.width / 2;
+        player.targetX = player.x;
+        animate();
+    }
+
+    function backToMenu() {
+        cancelAnimationFrame(animationId);
+        GAME_STATE = 'MENU';
+        menuTitle.innerText = "KELINCI BERJALAN";
+        menuSubtitle.innerText = "kumpul koin dan ambil bintang sebagai pelindung!";
+        startBtn.innerText = "MAIN SEKARANG";
+        menuOverlay.style.display = 'flex';
+        exitBtn.classList.add('hidden');
+        shieldUI.classList.add('hidden');
+        obstacles = [];
+        gameCoins = [];
+        gameShieldItems = [];
+        score = 0;
+        resize();
+        updateUI();
+    }
+
+    function gameOver() {
+        playSound('hit');
+        GAME_STATE = 'GAMEOVER';
+        cancelAnimationFrame(animationId);
+        menuTitle.innerText = "YAH, KENA!";
+        menuSubtitle.innerHTML = `Skor kamu: <span class='text-yellow-400 font-bold'>${Math.floor(score)}</span>`;
+        startBtn.innerText = "COBA LAGI";
+        menuOverlay.style.display = 'flex';
+        exitBtn.classList.add('hidden');
+        shieldUI.classList.add('hidden');
+        localStorage.setItem('rabbit_coins', coins);
+        updateUI();
+    }
+
+    function updateUI() {
+        scoreDisplay.innerText = Math.floor(score);
+        coinDisplay.innerText = coins;
+        shopCoinDisplay.innerText = coins;
+
+        if (shieldActive) {
+            shieldUI.classList.remove('hidden');
+            const percent = (shieldTimer / SHIELD_DURATION) * 100;
+            shieldBar.style.width = percent + '%';
+            
+            if (shieldTimer < FLASH_THRESHOLD) {
+                shieldBar.style.backgroundColor = (Math.floor(Date.now() / 100) % 2 === 0) ? '#3b82f6' : '#ef4444';
+            } else {
+                shieldBar.style.backgroundColor = '#3b82f6';
+            }
+        } else {
+            shieldUI.classList.add('hidden');
+        }
+    }
+
+    function spawnObstacle() {
+        const size = 45 + Math.random() * 25;
+        const items = ['🍎', '📦', '💣', '🪵', '🌵', '🥥'];
+        // Kecepatan rintangan ditingkatkan
+        obstacles.push({
+            x: Math.random() * (canvas.width - size),
+            y: -size,
+            size: size,
+            speed: (5 + Math.random() * 4) * speedMultiplier,
+            icon: items[Math.floor(Math.random() * items.length)]
+        });
+    }
+
+    function spawnCoin() {
+        const size = 35;
+        gameCoins.push({
+            x: Math.random() * (canvas.width - size),
+            y: -size,
+            size: size,
+            speed: 5.5 * speedMultiplier
+        });
+        lastCoinTime = Date.now();
+    }
+
+    function spawnShieldItem() {
+        const size = 40;
+        gameShieldItems.push({
+            x: Math.random() * (canvas.width - size),
+            y: -size,
+            size: size,
+            speed: 4.5 * speedMultiplier
+        });
+        lastShieldTime = Date.now();
+    }
+
+    function drawPlayer(x, y, id) {
+        ctx.save();
+        ctx.translate(x + player.width/2, y + player.height/2);
+        
+        const wobble = (GAME_STATE === 'PLAYING') ? Math.sin(Date.now() / 150) * 4 : 0;
+        ctx.translate(0, wobble);
+
+        const char = characters.find(c => c.id === id);
+        
+        if (shieldActive) {
+            let opacity = 0.5;
+            if (shieldTimer < FLASH_THRESHOLD) {
+                opacity = (Math.floor(Date.now() / 150) % 2 === 0) ? 0.6 : 0.1;
+            }
+
+            ctx.beginPath();
+            ctx.arc(0, 0, 48, 0, Math.PI*2);
+            ctx.fillStyle = `rgba(59, 130, 246, ${opacity * 0.3})`;
+            ctx.fill();
+            ctx.strokeStyle = `rgba(59, 130, 246, ${opacity})`;
+            ctx.lineWidth = 4;
+            ctx.stroke();
+        }
+
+        ctx.fillStyle = 'rgba(0,0,0,0.1)';
+        ctx.beginPath(); ctx.ellipse(0, 35 - wobble, 25, 10, 0, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = char.color;
+        ctx.strokeStyle = '#333';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(-28, -28, 56, 56, 18); ctx.fill(); ctx.stroke();
+
+        if (id === 'rabbit') {
+            ctx.roundRect(-22, -50, 14, 30, 8); ctx.fill(); ctx.stroke();
+            ctx.roundRect(8, -50, 14, 30, 8); ctx.fill(); ctx.stroke();
+        } else if (id === 'cat') {
+            ctx.beginPath(); ctx.moveTo(-25,-28); ctx.lineTo(-15,-45); ctx.lineTo(-5,-28); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(5,-28); ctx.lineTo(15,-45); ctx.lineTo(25,-28); ctx.fill(); ctx.stroke();
+        } else if (id === 'panda' || id === 'bear' || id === 'pig') {
+            ctx.beginPath(); ctx.arc(-18, -28, 12, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.arc(18, -28, 12, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+            if(id === 'panda') {
+                ctx.fillStyle = '#333';
+                ctx.beginPath(); ctx.arc(-18, -28, 8, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(18, -28, 8, 0, Math.PI*2); ctx.fill();
+            }
+        }
+
+        ctx.fillStyle = (id === 'panda') ? 'white' : 'black';
+        ctx.beginPath(); ctx.arc(-10, -5, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(10, -5, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = id === 'pig' ? '#ff99ad' : '#333';
+        ctx.beginPath(); ctx.arc(0, 5, id === 'pig' ? 6 : 3, 0, Math.PI * 2); ctx.fill();
+
+        ctx.restore();
+    }
+
+    function animate() {
+        if (GAME_STATE !== 'PLAYING') return;
+        
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Skor bertambah lebih cepat
+        score += 0.25;
+        // Peningkatan kecepatan game berdasarkan skor dipercepat
+        speedMultiplier = 1.2 + (score / 350);
+        
+        if (shieldActive) {
+            shieldTimer--;
+            if (shieldTimer <= 0) shieldActive = false;
+        }
+        
+        updateUI();
+
+        // Kecepatan respons karakter ditingkatkan agar seimbang dengan kecepatan game
+        const dx = player.targetX - player.x;
+        player.x += dx * 0.25;
+        if (player.x < 10) player.x = 10;
+        if (player.x > canvas.width - player.width - 10) player.x = canvas.width - player.width - 10;
+
+        // Frekuensi spawn rintangan ditingkatkan
+        if (Math.random() < 0.035 * speedMultiplier) spawnObstacle();
+        if (Date.now() - lastCoinTime > 5000) spawnCoin(); // Koin lebih sering muncul
+        if (Date.now() - lastShieldTime > 15000) spawnShieldItem();
+
+        obstacles.forEach((obs, i) => {
+            obs.y += obs.speed;
+            ctx.font = `${obs.size}px serif`;
+            ctx.textAlign = 'center';
+            ctx.fillText(obs.icon, obs.x + obs.size/2, obs.y + obs.size/2);
+
+            if (obs.y + obs.size*0.7 > player.y + 15 && obs.y < player.y + player.height - 15 &&
+                obs.x + obs.size*0.7 > player.x + 10 && obs.x < player.x + player.width - 10) {
+                
+                if (shieldActive) {
+                    playSound('coin');
+                    obstacles.splice(i, 1);
+                } else {
+                    gameOver();
+                }
+            }
+            if (obs.y > canvas.height) obstacles.splice(i, 1);
+        });
+
+        gameCoins.forEach((c, i) => {
+            c.y += c.speed;
+            ctx.save();
+            ctx.translate(c.x + c.size/2, c.y + c.size/2);
+            ctx.rotate(Date.now() / 150); // Putaran koin lebih cepat
+            ctx.fillStyle = '#FFD700';
+            ctx.beginPath(); ctx.arc(0, 0, c.size/2, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = '#B8860B';
+            ctx.lineWidth = 3; ctx.stroke();
+            ctx.fillStyle = '#B8860B';
+            ctx.font = 'bold 18px Arial'; ctx.textAlign = 'center'; ctx.fillText('$', 0, 6);
+            ctx.restore();
+
+            if (c.y + c.size > player.y && c.y < player.y + player.height &&
+                c.x + c.size > player.x && c.x < player.x + player.width) {
+                playSound('coin');
+                coins++;
+                gameCoins.splice(i, 1);
+                updateUI();
+            }
+            if (c.y > canvas.height) gameCoins.splice(i, 1);
+        });
+
+        gameShieldItems.forEach((s, i) => {
+            s.y += s.speed;
+            ctx.save();
+            ctx.translate(s.x + s.size/2, s.y + s.size/2);
+            ctx.font = '32px serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('⭐', 0, 10);
+            ctx.shadowBlur = 20; // Efek bintang lebih menyala
+            ctx.shadowColor = '#3b82f6';
+            ctx.restore();
+
+            if (s.y + s.size > player.y && s.y < player.y + player.height &&
+                s.x + s.size > player.x && s.x < player.x + player.width) {
+                playSound('shield');
+                shieldActive = true;
+                shieldTimer = SHIELD_DURATION;
+                gameShieldItems.splice(i, 1);
+                updateUI();
+            }
+            if (s.y > canvas.height) gameShieldItems.splice(i, 1);
+        });
+
+        drawPlayer(player.x, player.y, activeCharId);
+        animationId = requestAnimationFrame(animate);
+    }
+
+    function renderShop() {
+        characterList.innerHTML = '';
+        characters.forEach(char => {
+            const card = document.createElement('div');
+            card.className = `character-card ${char.owned ? '' : 'locked'} ${char.id === activeCharId ? 'selected' : ''}`;
+            let btnLabel = char.owned ? (char.id === activeCharId ? 'DIPAKAI' : 'GUNAKAN') : `💰 ${char.price}`;
+            let btnClass = char.owned ? (char.id === activeCharId ? 'bg-green-500 text-white' : 'bg-blue-100 text-blue-600') : 'bg-gray-100 text-gray-700';
+            card.innerHTML = `<div class="text-4xl mb-2">${getEmoji(char.id)}</div><div class="font-bold text-gray-800 text-sm mb-2">${char.name}</div><div class="text-[10px] font-black py-1 px-2 rounded-lg ${btnClass}">${btnLabel}</div>`;
+            card.onclick = () => {
+                if (char.owned) {
+                    activeCharId = char.id;
+                    localStorage.setItem('rabbit_active_char', char.id);
+                    renderShop();
+                    if(GAME_STATE === 'MENU' || GAME_STATE === 'GAMEOVER') drawInitialFrame();
+                } else if (coins >= char.price) {
+                    playSound('shield');
+                    coins -= char.price;
+                    char.owned = true;
+                    activeCharId = char.id;
+                    localStorage.setItem('rabbit_owned_chars', JSON.stringify(characters.filter(c => c.owned).map(c => c.id)));
+                    localStorage.setItem('rabbit_coins', coins);
+                    localStorage.setItem('rabbit_active_char', char.id);
+                    updateUI(); renderShop();
+                    if(GAME_STATE === 'MENU' || GAME_STATE === 'GAMEOVER') drawInitialFrame();
+                }
+            };
+            characterList.appendChild(card);
+        });
+    }
+
+    function getEmoji(id) {
+        return { rabbit:'🐰', cat:'🐱', panda:'🐼', bear:'🐻', frog:'🐸', pig:'🐷' }[id];
+    }
+
+    init();
+</script>
+</body>
+</html>
